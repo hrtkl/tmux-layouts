@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "defaults": {
+    "session": "work",
+    "layout": "backups"
+  },
+  "layouts": {
+    "backups": {
+      "description": "SQLite backup inspection and retention checks",
+      "windows": [
+        {"name": "shell", "command": ""},
+        {"name": "backups", "command": "ls -lt ~/sqlite-backups | head -n 20"},
+        {"name": "logs", "command": "tail -f ~/sqlite-backups/backup.log"}
+      ]
+    },
+    "review": {
+      "description": "Diff review and restore rehearsal",
+      "windows": [
+        {"name": "shell", "command": ""},
+        {"name": "diff", "command": "git diff --stat"},
+        {"name": "verify", "command": "sqlite3 ~/sqlite-backups/latest.db 'pragma integrity_check;'"}
+      ]
+    },
+    "ops": {
+      "description": "Cron and disk checks for backup volume",
+      "windows": [
+        {"name": "shell", "command": ""},
+        {"name": "disk", "command": "df -h ~/sqlite-backups"},
+        {"name": "cron", "command": "crontab -l | grep sqlite"}
+      ]
+    }
+  }
+}
