@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../lib/layout.sh
+. "$ROOT/lib/layout.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: tmux-up [options]
+
+Build a tmux session from a versioned layout config.
+
+Options:
+  -c PATH   Config file (default: config/layouts.yml)
+  -n NAME   Session name (default: work)
+  -l NAME   Layout name (default: defaults.layout)
+  -L        List layout names and exit
+  -d        Print tmux commands without running them
+  -h        Show this help
+USAGE
+}
+
+build_session() {
+  local config="$1"
+  local layout="$2"
+  local session="$3"
+  local dry_run="$4"
+  local first=1
+  local name
+  local command
+
+  if [[ "$dry_run" -eq 1 ]]; then
+    printf 'tmux new-session -d -s %s\n' "$session"
+    while IFS=$'\t' read -r name command; do
+      if [[ "$first" -eq 1 ]]; then
+        printf 'tmux rename-window -t %s:0 %s\n' "$session" "$name"
+        first=0
+      else
+        printf 'tmux new-window -t %s -n %s\n' "$session" "$name"
+      fi
+      if [[ -n "$command" ]]; then
+        printf 'tmux send-keys -t %s:%s "%s" C-m\n' "$session" "$name" "$command"
+      fi
+    done < <(windows_for "$config" "$layout")
+    return 0
+  fi
+
+  if tmux has-session -t "$session" 2>/dev/null; then
+    printf 'session already exists: %s\n' "$session" >&2
+    return 2
+  fi
+
+  tmux new-session -d -s "$session"
+  while IFS=$'\t' read -r name command; do
+    if [[ "$first" -eq 1 ]]; then
+      tmux rename-window -t "$session:0" "$name"
+      first=0
+    else
+      tmux new-window -t "$session" -n "$name"
+    fi
+    if [[ -n "$command" ]]; then
+      tmux send-keys -t "$session:$name" "$command" C-m
+    fi
+  done < <(windows_for "$config" "$layout")
+  tmux select-window -t "$session:0"
+}
+
+config="$(layout_config "$ROOT")"
+session="work"
+layout=""
+dry_run=0
+
+while getopts ":c:n:l:Ldh" opt; do
+  case "$opt" in
+    c) config="$OPTARG" ;;
+    n) session="$OPTARG" ;;
+    l) layout="$OPTARG" ;;
+    L) list_layouts "$config"; exit 0 ;;
+    d) dry_run=1 ;;
+    h) usage; exit 0 ;;
+    \?) printf 'unknown option: -%s\n' "$OPTARG" >&2; exit 2 ;;
+    :) printf 'missing value for -%s\n' "$OPTARG" >&2; exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+if [[ ! -f "$config" ]]; then
+  printf 'config not found: %s\n' "$config" >&2
+  exit 2
+fi
+
+if [[ -z "$layout" ]]; then
+  layout="$(default_layout "$config")"
+fi
+
+if ! layout_exists "$config" "$layout"; then
+  printf 'unknown layout: %s\n' "$layout" >&2
+  printf 'available: ' >&2
+  list_layouts "$config" | tr '\n' ' ' >&2
+  printf '\n' >&2
+  exit 2
+fi
+
+build_session "$config" "$layout" "$session" "$dry_run"
