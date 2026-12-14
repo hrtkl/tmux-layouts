@@ -30,6 +30,8 @@ PY
 first="$(windows_for "$CONFIG" backups | head -n 1 | cut -f1)"
 [[ "$first" == "shell" ]] || fail "first window"
 
+TMUX_LAYOUT_CONFIG="$CONFIG" "$ROOT/bin/tmux-up" -L | grep -q '^backups$' || fail "env config"
+
 out="$("$ROOT/bin/tmux-up" -d -l backups)"
 grep -q 'new-session -d -s work' <<<"$out" || fail "dry run session"
 grep -q 'send-keys' <<<"$out" || fail "dry run command"
